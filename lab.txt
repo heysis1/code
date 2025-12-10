@@ -1,0 +1,975 @@
+set ns [new Simulator]
+set tf [open sim.tr w]
+$ns trace-all $tf
+
+set nf [open sim.nam w]
+$ns namtrace-all $nf
+
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+
+$ns duplex-link $n0 $n2 2Mb 2ms DropTail
+$ns duplex-link $n1 $n2 2Mb 2ms DropTail
+$ns duplex-link $n2 $n3 0.4Mb 10ms DropTail
+$ns queue-limit $n2 $n3 5
+
+set u1 [new Agent/UDP]
+$ns attach-agent $n0 $u1
+
+set na [new Agent/Null]
+$ns attach-agent $n3 $na
+$ns connect $u1 $na
+
+set c1 [new Application/Traffic/CBR]
+$c1 attach-agent $u1
+$ns at 1.1 "$c1 start"
+
+set t1 [new Agent/TCP]
+$ns attach-agent $n1 $t1
+
+set s1 [new Agent/TCPSink]
+$ns attach-agent $n3 $s1
+$ns connect $t1 $s1
+
+set f1 [new Application/FTP]
+$f1 attach-agent $t1
+$ns at 0.1 "$f1 start"
+$ns at 10.0 "done"
+
+proc done {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    puts "Running NAM..."
+    exec nam sim.nam &
+    # Call the AWK script to process the trace file
+    exec awk -f sim.awk sim.tr &
+    exit 0
+}
+
+$ns run
+
+
+#######awk###
+BEGIN {
+tcp_count=0;
+udo_count=0;
+}{
+if($1 == "d" && $5 == "tcp")
+tcp_count++;
+if($1 == "d" && $5 == "cbr")
+udp_count++;
+} END {
+printf("TCP %d\n",tcp_count);
+printf("UDP %d\n",udp_count);
+}
+
+q2.set ns [new Simulator]
+set tr [open trace.tr w]
+$ns trace-all $tr
+set nam [open trace.nam w]
+$ns namtrace-all $nam
+set cw [open cw.tr w]
+$ns color 1 blue
+$ns color 2 red
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+set n4 [$ns node]
+set n5 [$ns node]
+
+$ns duplex-link $n0 $n2 2Mb 2ms DropTail
+$ns duplex-link $n2 $n3 0.4Mb 5ms DropTail
+$ns duplex-link $n1 $n2 2Mb 2ms DropTail
+$ns duplex-link $n3 $n4 2Mb 2ms DropTail
+$ns duplex-link $n3 $n5 2Mb 2ms DropTail
+$ns queue-limit $n2 $n3 10
+
+set tcp1 [new Agent/TCP]
+set sink1 [new Agent/TCPSink]
+set ftp [new Application/FTP]
+
+$ns attach-agent $n0 $tcp1
+$ns attach-agent $n5 $sink1
+$ns connect $tcp1 $sink1
+$ftp attach-agent $tcp1
+$ns at 1.2 "$ftp start"
+
+set tcp2 [new Agent/TCP]
+set sink2 [new Agent/TCPSink]
+set telnet [new Application/Telnet]
+
+$ns attach-agent $n1 $tcp2
+$ns attach-agent $n4 $sink2
+$ns connect $tcp2 $sink2
+$telnet attach-agent $tcp2
+$ns at 5.1 "$telnet start"
+$ns at 5.0 "$ftp stop"
+$ns at 10.0 "finish"
+
+proc plotWindow {tcp file} {
+    global ns
+    set interval 0.01
+    set now [$ns now]
+    set cwnd [$tcp set cwnd_]
+    puts $file "$now $cwnd"
+    $ns at [expr $now + $interval] "plotWindow $tcp $file"
+}
+$ns at 2.0 "plotWindow $tcp1 $cw"
+$ns at 5.5 "plotWindow $tcp2 $cw"
+
+proc finish {} {
+    global ns tr nam cw
+    $ns flush-trace
+    close $tr
+    close $nam
+    close $cw
+    puts "Running NAM..."
+    exec nam trace.nam &
+    puts "Running XGraph..."
+    exec xgraph cw.tr &
+    puts "Analyzing Trace File with AWK..."
+    exec awk -f test.awk trace.tr &
+    exit 0
+}
+
+$ns run
+
+####awk###
+BEGIN {
+    tcp_drop = 0;
+    udp_drop = 0;
+}
+
+{
+    if ($1 == "d" && $5 == "tcp") {
+        tcp_drop++;
+    }
+    if ($1 == "d" && $5 == "cbr") {
+        udp_drop++;
+    }
+}
+
+END {
+    printf("Dropped TCP Packets: %d\n", tcp_drop);
+    printf("Dropped UDP Packets: %d\n", udp_drop);
+}
+
+
+q3.set ns [new Simulator]
+set tr [open ex3.tr w]
+$ns trace-all $tr
+set nam [open ex3.nam w]
+$ns namtrace-all $nam
+set cw [open win3.tr w]
+
+$ns color 1 Blue
+$ns color 2 Red
+$ns rtproto DV
+
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+set n4 [$ns node]
+set n5 [$ns node]
+
+$ns duplex-link $n0 $n1 0.3Mb 10ms DropTail
+$ns duplex-link $n0 $n2 0.3Mb 10ms DropTail
+$ns duplex-link $n2 $n3 0.3Mb 10ms DropTail
+$ns duplex-link $n1 $n4 0.3Mb 10ms DropTail
+$ns duplex-link $n3 $n5 0.5Mb 10ms DropTail
+$ns duplex-link $n4 $n5 0.5Mb 10ms DropTail
+
+$ns duplex-link-op $n0 $n1 orient right-up
+$ns duplex-link-op $n0 $n2 orient right-down
+$ns duplex-link-op $n2 $n3 orient right
+$ns duplex-link-op $n1 $n4 orient right
+$ns duplex-link-op $n3 $n5 orient right-up
+$ns duplex-link-op $n4 $n5 orient right-down
+
+set tcp1 [new Agent/TCP]
+set sink1 [new Agent/TCPSink]
+$ns attach-agent $n0 $tcp1
+$ns attach-agent $n4 $sink1
+$ns connect $tcp1 $sink1
+$tcp1 set fid_ 1
+
+set ftp1 [new Application/FTP]
+$ftp1 attach-agent $tcp1
+
+$ns rtmodel-at 1.0 down $n1 $n4
+$ns rtmodel-at 3.0 up $n1 $n4
+
+$ns at 0.1 "$ftp1 start"
+$ns at 12.0 "finish"
+
+proc plotWindow {tcp file} {
+    global ns
+    set time 0.01
+    set now [$ns now]
+    set cwnd [$tcp set cwnd_]
+    puts $file "$now $cwnd"
+    $ns at [expr $now + $time] "plotWindow $tcp $file"
+}
+
+$ns at 1.0 "plotWindow $tcp1 $cw"
+
+proc finish {} {
+    global ns tr nam cw
+    $ns flush-trace
+    close $tr
+    close $nam
+    close $cw
+    exec nam ex3.nam &
+    exec xgraph win3.tr &
+    puts "Running AWK analysis on the trace file..."
+    exec awk -f test.awk ex3.tr &
+    exit 0
+}
+
+$ns run
+
+#####awk####
+BEGIN {
+    tcp_drop = 0;
+    udp_drop = 0;
+    total_tcp = 0;
+    total_udp = 0;
+}
+
+{
+    if ($1 == "d" && $5 == "tcp") {
+        tcp_drop++;
+    }
+    if ($1 == "d" && $5 == "cbr") {
+        udp_drop++;
+    }
+    if ($5 == "tcp") {
+        total_tcp++;
+    }
+    if ($5 == "cbr") {
+        total_udp++;
+    }
+}
+
+END {
+    print "TCP Sent Packets: " total_tcp;
+    print "UDP Sent Packets: " total_udp;
+    print "Dropped TCP Packets: " tcp_drop;
+    print "Dropped UDP Packets: " udp_drop;
+}
+
+q4.set ns [new Simulator]
+set tf [open 4.tr w]
+$ns trace-all $tf
+set nf [open 4.nam w]
+$ns namtrace-all $nf
+
+set s [$ns node]  ;# Server
+set c [$ns node]  ;# Client
+
+$ns color 1 Blue
+$s label "Server"
+$c label "Client"
+
+$ns duplex-link $s $c 10Mb 22ms DropTail
+$ns duplex-link-op $s $c orient right
+
+set tcp_agent [new Agent/TCP]
+$ns attach-agent $s $tcp_agent
+$tcp_agent set packetSize_ 1500
+
+set sink_agent [new Agent/TCPSink]
+$ns attach-agent $c $sink_agent
+$ns connect $tcp_agent $sink_agent
+
+set ftp_app [new Application/FTP]
+$ftp_app attach-agent $tcp_agent
+$tcp_agent set fid_ 1
+
+proc finish {} {
+    global ns tf nf
+    $ns flush-trace
+    close $tf
+    close $nf
+    exec nam 4.nam &
+    exec awk -f cal.awk 4.tr &
+    exec awk -f con.awk 4.tr > convert.tr &
+    exec xgraph convert.tr -geometry 800x400 -t "Bytes_received_at_Client" -x "Time_in_secs" -y "Bytes_in_bps" &
+}
+
+$ns at 0.01 "$ftp_app start"
+$ns at 15.0 "$ftp_app stop"
+$ns at 15.1 "finish"
+$ns run
+
+####calawk###
+
+BEGIN {
+    rcvd = 0;
+    sent = 0;
+}
+{
+    if ($1 == "r" && $4 == 1 && $5 == "tcp" && $6 > 0) {
+        rcvd += $6; 
+    }
+    if ($1 == "+" && $3 == 0 && $5 == "tcp" && $6 > 0) {
+        sent += $6;  
+    }
+}
+END {
+    if ($2 > 0) {
+        printf("Time to transfer: %f\n", $2); 
+    } else {
+        printf("Invalid time data.\n");
+    }
+    printf("Sent: %f Mbps\n", sent / 1e6);
+    printf("Received: %f Mbps\n", rcvd / 1e6);
+}
+
+####conawk###
+BEGIN { count = 0 }
+
+{
+    if ($1 == "r" && $4 == 1 && $5 == "tcp") {
+        count += $6; 
+        printf("%f\t%f\n", $2, count / 1e6);  # Print time and cumulative data in Mbps
+    }
+}
+
+AWK Script to convert file into graph values
+BEGIN{
+count=0;
+time=0;
+}
+{
+if($1=="r" && $4==1 && $5=="tcp")
+{
+count+=$6;
+time=$2;
+printf("\n%f\t%f",time,(count)/1000000);
+}
+} 
+END{
+}
+
+AWK Script to calculate time required:
+BEGIN{
+count=0;
+time=0;
+total_bytes_received=0;
+total_bytes_sent=0;
+}
+{
+if($1=="r" && $4==1 && $5=="tcp")
+total_bytes_received+=$6;
+if($1=="+" && $3==0 && $5=="tcp")
+total_bytes_sent+=$6;
+} 
+END{
+system("clear");
+printf("\nTransmission time required to transfer the file is %f",$2);
+printf("\nActual data sent from the server is %f Mbps",
+(total_bytes_sent)/1000000);
+printf("\nData received by the client is %f Mbps\n",
+(total_bytes_received)/1000000);
+}
+
+
+q6.# Set simulation parameters
+set val(chan) Channel/WirelessChannel
+set val(prop) Propagation/TwoRayGround
+set val(netif) Phy/WirelessPhy
+set val(mac) Mac/802_11
+set val(ifq) Queue/DropTail/PriQueue
+set val(ll) LL
+set val(ant) Antenna/OmniAntenna
+set val(x) 500
+set val(y) 500
+set val(ifqlen) 50
+set val(nn) 2  ;# number of nodes
+set val(stop) 20.0  ;# simulation duration (seconds)
+set val(rp) DSDV  ;# routing protocol (DSDV)
+
+# Initialize the simulator
+set ns [new Simulator]
+
+# Create trace files for simulation
+set tracefd [open 001.tr w]
+$ns trace-all $tracefd
+set namtrace [open 001.nam w]
+$ns namtrace-all-wireless $namtrace $val(x) $val(y)
+
+# Set up propagation model and topology
+set prop [new $val(prop)]
+set topo [new Topography]
+$topo load_flatgrid $val(x) $val(y)
+
+# Create the "God" (for simulation nodes)
+create-god $val(nn)
+
+# Configure the nodes
+$ns node-config -adhocRouting $val(rp) \
+                -llType $val(ll) \
+                -macType $val(mac) \
+                -ifqType $val(ifq) \
+                -ifqLen $val(ifqlen) \
+                -antType $val(ant) \
+                -propType $val(prop) \
+                -phyType $val(netif) \
+                -channelType $val(chan) \
+                -topoInstance $topo \
+                -agentTrace ON \
+                -routerTrace ON \
+                -macTrace ON
+
+# Create nodes and enable random motion
+for {set i 0} { $i < $val(nn) } { incr i } {
+    set node_($i) [$ns node]
+    $node_($i) random-motion 0
+}
+
+# Set initial positions for the nodes
+for {set i 0} { $i < $val(nn) } { incr i } {
+    $ns initial_node_pos $node_($i) 40  ;# Set random initial positions
+}
+
+# Set destination for the nodes at time 1.1 seconds
+$ns at 1.1 "$node_(0) setdest 310.0 10.0 20.0"
+$ns at 1.1 "$node_(1) setdest 10.0 310.0 20.0"
+
+# Generating TCP traffic
+set tcp0 [new Agent/TCP]
+set sink0 [new Agent/TCPSink]
+$ns attach-agent $node_(0) $tcp0
+$ns attach-agent $node_(1) $sink0
+$ns connect $tcp0 $sink0
+
+# Attach FTP application to the TCP agent
+set ftp0 [new Application/FTP]
+$ftp0 attach-agent $tcp0
+
+# Start and stop FTP traffic
+$ns at 1.0 "$ftp0 start"
+$ns at 18.0 "$ftp0 stop"
+
+# Reset nodes at the end of the simulation
+for {set i 0} { $i < $val(nn) } { incr i } {
+    $ns at $val(stop) "$node_($i) reset"
+}
+
+# Output message to indicate simulation start
+puts "Starting simulation..."
+
+# Schedule the end of the simulation and output exit message
+$ns at $val(stop) "puts \"NS EXITING...\"; finish"
+
+# Define the finish procedure to end the simulation, close files, and run NAM
+proc finish {} {
+    global ns tracefd namtrace
+    $ns flush-trace
+    close $tracefd
+    close $namtrace
+    exec nam 001.nam &  ;# Start NAM to visualize the simulation
+    exit 0
+}
+
+# Run the simulation
+$ns run
+
+q7.#Setting the Default Parameters
+set val(chan) Channel/WirelessChannel
+set val(prop) Propagation/TwoRayGround
+set val(netif) Phy/WirelessPhy
+set val(mac) Mac/802_11
+
+
+#set val(ifq) CMUPriQueue
+set val(ifq) Queue/DropTail/PriQueue
+set val(ll) LL
+set val(ant) Antenna/OmniAntenna
+set val(x) 500
+set val(y) 400
+set val(ifqlen) 50
+set val(nn) 3
+set val(stop) 60.0
+set val(rp) AODV
+set ns_ [new Simulator]
+set tracefd [open 002.tr w]
+$ns_ trace-all $tracefd
+set namtrace [open 002.nam w]
+$ns_ namtrace-all-wireless $namtrace $val(x) $val(y)
+set prop [new $val(prop)]
+set topo [new Topography]
+$topo load_flatgrid $val(x) $val(y)
+create-god $val(nn)
+
+
+#Node Configuration
+$ns_ node-config -adhocRouting $val(rp) \
+-llType $val(ll) \
+-macType $val(mac) \
+-ifqType $val(ifq) \
+-ifqLen $val(ifqlen) \
+-antType $val(ant) \
+-propType $val(prop) \
+-phyType $val(netif) \
+-channelType $val(chan) \
+-topoInstance $topo \
+-agentTrace ON \
+-routerTrace ON \
+-macTrace ON
+
+#Creating Nodes
+for {set i 0} {$i < $val(nn) } {incr i} {
+set node_($i) [$ns_ node]
+$node_($i) random-motion 0
+}
+
+#Initial Positions of Nodes
+
+$node_(0) set x_ 5.0
+$node_(0) set y_ 5.0$node_(0) set z_ 0.0
+$node_(1) set x_ 490.0
+$node_(1) set y_ 285.0
+$node_(1) set z_ 0.0
+$node_(2) set x_ 150.0
+$node_(2) set y_ 240.0
+$node_(2) set z_ 0.0
+for {set i 0} {$i < $val(nn)} {incr i} {
+$ns_ initial_node_pos $node_($i) 40
+}
+
+
+#Topology Design
+$ns_ at 0.0 "$node_(0) setdest 450.0 285.0 30.0"
+$ns_ at 0.0 "$node_(1) setdest 200.0 285.0 30.0"
+$ns_ at 0.0 "$node_(2) setdest 1.0 285.0 30.0"
+$ns_ at 25.0 "$node_(0) setdest 300.0 285.0 10.0"
+$ns_ at 25.0 "$node_(2) setdest 100.0 285.0 10.0"
+$ns_ at 40.0 "$node_(0) setdest 490.0 285.0 5.0"
+$ns_ at 40.0 "$node_(2) setdest 1.0 285.0 5.0"
+
+
+
+#Generating Traffic
+set tcp0 [new Agent/TCP]
+set sink0 [new Agent/TCPSink]
+$ns_ attach-agent $node_(0) $tcp0
+$ns_ attach-agent $node_(2) $sink0
+$ns_ connect $tcp0 $sink0
+set ftp0 [new Application/FTP]
+$ftp0 attach-agent $tcp0
+$ns_ at 10.0 "$ftp0 start"
+
+
+
+#Simulation Termination
+for {set i 0} {$i < $val(nn) } {incr i} {
+$ns_ at $val(stop) "$node_($i) reset";
+}
+
+
+$ns_ at $val(stop) "puts \"NS EXITING...\" ; $ns_ halt"
+puts "Starting Simulation..."
+$ns_ run
+
+
+q9.# Set parameters
+set val(chan)             Channel/WirelessChannel
+set val(prop)             Propagation/TwoRayGround
+set val(netif)            Phy/WirelessPhy
+set val(mac)              Mac/802_11
+set val(ifq)              Queue/DropTail/PriQueue
+set val(ll)               LL
+set val(ant)              Antenna/OmniAntenna
+set val(x)                700
+set val(y)                700
+set val(ifqlen)           50
+set val(nn)               6
+set val(stop)             60.0
+set val(rp)               DSR
+
+# Create the simulator
+set ns_ [new Simulator]
+
+# Create trace files
+set tracefd [open 004.tr w]
+$ns_ trace-all $tracefd
+set namtrace [open 004.nam w]
+$ns_ namtrace-all-wireless $namtrace $val(x) $val(y)
+
+# Create topology and God object
+set prop [new $val(prop)]
+set topo [new Topography]
+$topo load_flatgrid $val(x) $val(y)
+set god_ [create-god $val(nn)]
+
+# Node Configuration
+$ns_ node-config -adhocRouting $val(rp) \
+-llType $val(ll) \
+-macType $val(mac) \
+-ifqType $val(ifq) \
+-ifqLen $val(ifqlen) \
+-antType $val(ant) \
+-propType $val(prop) \
+-phyType $val(netif) \
+-channelType $val(chan) \
+-topoInstance $topo \
+-agentTrace ON \
+-routerTrace ON \
+-macTrace ON
+
+# Create nodes
+for {set i 0} {$i < $val(nn)} {incr i} {
+    set node_($i) [$ns_ node]
+    $node_($i) random-motion 0
+}
+
+# Initial Positions of Nodes
+$node_(0) set X_ 150.0
+$node_(0) set Y_ 300.0
+$node_(1) set X_ 300.0
+$node_(1) set Y_ 500.0
+$node_(2) set X_ 500.0
+$node_(2) set Y_ 500.0
+$node_(3) set X_ 300.0
+$node_(3) set Y_ 100.0
+$node_(4) set X_ 500.0
+$node_(4) set Y_ 100.0
+$node_(5) set X_ 650.0
+$node_(5) set Y_ 300.0
+
+# Initializing node positions in NS
+for {set i 0} {$i < $val(nn)} {incr i} {
+    $ns_ initial_node_pos $node_($i) 40
+}
+
+# Topology Design (Initial Destinations)
+$ns_ at 1.0 "$node_(0) setdest 160.0 300.0 2.0"
+$ns_ at 1.0 "$node_(1) setdest 310.0 150.0 2.0"
+$ns_ at 1.0 "$node_(2) setdest 490.0 490.0 2.0"
+$ns_ at 1.0 "$node_(3) setdest 300.0 120.0 2.0"
+$ns_ at 1.0 "$node_(4) setdest 510.0 90.0 2.0"
+$ns_ at 1.0 "$node_(5) setdest 640.0 290.0 2.0"
+
+# Move Node 3 and Node 4 after 4 seconds
+$ns_ at 4.0 "$node_(3) setdest 300.0 500.0 5.0"
+$ns_ at 4.0 "$node_(4) setdest 510.0 200.0 5.0"
+
+# Generating Traffic (Node 0 generates traffic, Node 5 is the sink)
+set tcp0 [new Agent/TCP]
+set sink0 [new Agent/TCPSink]
+$ns_ attach-agent $node_(0) $tcp0
+$ns_ attach-agent $node_(5) $sink0
+$ns_ connect $tcp0 $sink0
+
+set ftp0 [new Application/FTP]
+$ftp0 attach-agent $tcp0
+$ns_ at 3.0 "$ftp0 start"
+$ns_ at 60.0 "$ftp0 stop"
+
+# Simulation Termination
+for {set i 0} {$i < $val(nn)} {incr i} {
+    $ns_ at $val(stop) "$node_($i) reset";
+}
+
+$ns_ at $val(stop) "puts \"NS EXITING...\" ; $ns_ halt"
+
+# Start the simulation
+puts "Starting Simulation..."
+$ns_ run
+
+q10.set val(chan) Channel/WirelessChannel
+set val(prop) Propagation/TwoRayGround
+set val(netif) Phy/WirelessPhy
+set val(mac) Mac/802_11
+set val(ifq) Queue/DropTail/PriQueue
+set val(ll) LL
+set val(ant) Antenna/OmniAntenna
+set val(x) 500
+set val(y) 500
+set val(ifqlen) 50
+set val(nn) 5
+set val(stop) 50.0
+set val(rp) AODV
+
+set ns_ [new Simulator]
+
+set tracefd [open 006.tr w]
+$ns_ trace-all $tracefd 
+
+set graphtr [open gra.tr w]
+
+set namtrace [open 006.nam w]
+$ns_ namtrace-all-wireless $namtrace $val(x) $val(y) 
+
+set prop [new $val(prop)]
+set topo [new Topography]
+$topo load_flatgrid $val(x) $val(y) 
+create-god $val(nn)
+
+#Node Configuration
+$ns_ node-config -adhocRouting $val(rp) \
+-llType $val(ll) \
+-macType $val(mac) \
+-ifqType $val(ifq) \
+-ifqLen $val(ifqlen) \
+-antType $val(ant) \
+-propType $val(prop) \
+-phyType $val(netif) \
+-channelType $val(chan) \
+-topoInstance $topo \
+-agentTrace ON \
+-routerTrace ON \
+-macTrace ON \
+-IncomingErrProc "uniformErr" \
+-OutgoingErrProc "uniformErr"
+proc uniformErr {} {
+set err [new ErrorModel]
+$err unit pkt
+$err set rate_ 0.2
+return $err
+}
+
+#Creating Nodes
+for {set i 0} {$i < $val(nn) } {incr i} {
+set node_($i) [$ns_ node]
+$node_($i) random-motion 0
+}
+
+#Initial Positions of Nodes
+for {set i 0} {$i < $val(nn)} {incr i} {
+$ns_ initial_node_pos $node_($i) 40
+}
+
+#Topology Design
+$ns_ at 1.0 "$node_(0) setdest 10.0 10.0 50.0"
+$ns_ at 1.0 "$node_(1) setdest 10.0 100.0 50.0"
+$ns_ at 1.0 "$node_(4) setdest 50.0 50.0 50.0"
+$ns_ at 1.0 "$node_(2) setdest 100.0 100.0 50.0"
+$ns_ at 1.0 "$node_(3) setdest 100.0 10.0 50.0"
+
+#Generating Traffic
+set tcp0 [new Agent/TCP]
+set sink0 [new Agent/TCPSink]
+$ns_ attach-agent $node_(0) $tcp0
+$ns_ attach-agent $node_(2) $sink0
+$ns_ connect $tcp0 $sink0
+
+set ftp0 [new Application/FTP]
+$ftp0 attach-agent $tcp0
+
+$ns_ at 1.0 "$ftp0 start"
+$ns_ at 50.0 "$ftp0 stop"
+set tcp1 [new Agent/TCP]
+set sink1 [new Agent/TCPSink]
+$ns_ attach-agent $node_(1) $tcp1
+$ns_ attach-agent $node_(2) $sink1
+$ns_ connect $tcp1 $sink1
+
+set ftp1 [new Application/FTP]
+$ftp1 attach-agent $tcp1
+$ns_ at 1.0 "$ftp1 start"
+$ns_ at 50.0 "$ftp1 stop"
+
+$ns_ at 3.5 "plot $tcp0 $graphtr"
+proc plot {tcp graphfile} {
+global ns_
+set int 0.02
+set time [$ns_ now]
+set c [$tcp set cwnd_]
+puts $graphfile "$time $c"
+$ns_ at [expr $time + $int] "plot $tcp $graphfile"
+}
+
+#Simulation Termination
+for {set i 0} {$i < $val(nn) } {incr i} {
+$ns_ at $val(stop) "$node_($i) reset";
+}
+
+$ns_ at $val(stop) "puts \"NS EXITING...\" ; $ns_ halt"
+puts "Starting Simulation..."
+$ns_ run
+
+q.5set ns [new Simulator -multicast on]
+$ns multicast
+
+# Tracing
+set tf [open mcast.tr w]
+$ns trace-all $tf
+set fd [open mcast.nam w]
+$ns namtrace-all $fd
+
+# Create nodes
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+set n4 [$ns node]
+set n5 [$ns node]
+set n6 [$ns node]
+set n7 [$ns node]
+
+# Create links
+$ns duplex-link $n0 $n2 1.5Mb 10ms DropTail
+$ns duplex-link $n1 $n2 1.5Mb 10ms DropTail
+$ns duplex-link $n2 $n3 1.5Mb 10ms DropTail
+$ns duplex-link $n3 $n4 1.5Mb 10ms DropTail
+$ns duplex-link $n3 $n7 1.5Mb 10ms DropTail
+$ns duplex-link $n4 $n5 1.5Mb 10ms DropTail
+$ns duplex-link $n4 $n6 1.5Mb 10ms DropTail
+
+# Multicast protocol
+set mproto DM
+set mrthandle [$ns mrtproto $mproto {}]
+
+# Allocate group addresses
+set g1 [Node allocaddr]
+set g2 [Node allocaddr]
+
+# UDP source agents
+set udp0 [new Agent/UDP]
+$ns attach-agent $n0 $udp0
+$udp0 set dst_addr_ $g1
+$udp0 set dst_port_ 0
+set cbr1 [new Application/Traffic/CBR]
+$cbr1 attach-agent $udp0
+
+set udp1 [new Agent/UDP]
+$ns attach-agent $n1 $udp1
+$udp1 set dst_addr_ $g2
+$udp1 set dst_port_ 0
+set cbr2 [new Application/Traffic/CBR]
+$cbr2 attach-agent $udp1
+
+# Receiver agents
+set rcv1 [new Agent/Null]
+$ns attach-agent $n5 $rcv1
+$ns at 1.0 "$n5 join-group $rcv1 $g1"
+set rcv2 [new Agent/Null]
+$ns attach-agent $n6 $rcv2
+$ns at 1.5 "$n6 join-group $rcv2 $g1"
+set rcv3 [new Agent/Null]
+$ns attach-agent $n7 $rcv3
+$ns at 2.0 "$n7 join-group $rcv3 $g1"
+set rcv4 [new Agent/Null]
+$ns attach-agent $n5 $rcv4
+$ns at 2.5 "$n5 join-group $rcv4 $g2"
+set rcv5 [new Agent/Null]
+$ns attach-agent $n6 $rcv5
+$ns at 3.0 "$n6 join-group $rcv5 $g2"
+set rcv6 [new Agent/Null]
+$ns attach-agent $n7 $rcv6
+$ns at 3.5 "$n7 join-group $rcv6 $g2"
+
+# Leave groups
+$ns at 4.0 "$n5 leave-group $rcv1 $g1"
+$ns at 4.5 "$n6 leave-group $rcv2 $g1"
+$ns at 5.0 "$n7 leave-group $rcv3 $g1"
+$ns at 5.5 "$n5 leave-group $rcv4 $g2"
+$ns at 6.0 "$n6 leave-group $rcv5 $g2"
+$ns at 6.5 "$n7 leave-group $rcv6 $g2"
+
+# Schedule events
+$ns at 0.5 "$cbr1 start"
+$ns at 9.5 "$cbr1 stop"
+$ns at 0.5 "$cbr2 start"
+$ns at 9.5 "$cbr2 stop"
+$ns at 10.0 "finish"
+
+# Finish procedure
+proc finish {} {
+    global ns tf fd
+    $ns flush-trace
+    close $tf
+    close $fd
+    exec nam mcast.nam &
+    exit 0
+}
+
+# Labels and colors for nodes
+$n0 label "Src1"
+$n1 label "Src2"
+$n5 label "Rcvr1"
+$n6 label "Rcvr2"
+$n7 label "Rcvr3"
+
+$ns color 1 red
+$ns color 2 green
+$n5 color blue
+$n6 color blue
+$n7 color blue
+
+$ns run
+
+####awk####
+BEGIN {
+    sent1 = 0; recv1 = 0; sent2 = 0; recv2 = 0
+}
+
+{
+    # Check for sent packets (group 1 or group 2)
+    if ($1 == "+" && $5 == "cbr") {
+        if ($3 == 4) sent1 += $6  # Sent from node 4 (Group 1)
+        if ($3 == 5) sent2 += $6  # Sent from node 5 (Group 2)
+    }
+
+    # Check for received packets (group 1 or group 2)
+    if ($1 == "r" && $5 == "cbr") {
+        if ($3 == 4) recv1 += $6  # Received at node 4 (Group 1)
+        if ($3 == 5) recv2 += $6  # Received at node 5 (Group 2)
+    }
+}
+
+END {
+    # Print results in Mbps
+    print "Group 1 Sent: ", sent1 / 1e6, "Mbps  Recvd: ", recv1 / 1e6, "Mbps"
+    print "Group 2 Sent: ", sent2 / 1e6, "Mbps  Recvd: ", recv2 / 1e6, "Mbps"
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
